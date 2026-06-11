@@ -53,3 +53,36 @@ ZizkaDB stores **every agent decision as an event** with optional `parent_id` li
 - [[Production-Deployment]]
 - [[Troubleshooting]]
 - [[Architecture]]
+
+
+Wiki page title | Copy from file
+-- | --
+Getting-Started | wiki/Getting-Started.md
+Agents-and-API-Keys | wiki/Agents-and-API-Keys.md
+Python-SDK | wiki/Python-SDK.md
+TypeScript-SDK | wiki/TypeScript-SDK.md
+MCP-and-Cursor | wiki/MCP-and-Cursor.md
+REST-API | wiki/REST-API.md
+Multi-Agent-Apps | wiki/Multi-Agent-Apps.md
+Self-Hosting | wiki/Self-Hosting.md
+Production-Deployment | wiki/Production-Deployment.md
+Troubleshooting | wiki/Troubleshooting.md
+Architecture | wiki/Architecture.md
+
+
+
+
+Wiki page title | Copy from file
+-- | --
+Getting-Started | wiki/Getting-Started.md
+Agents-and-API-Keys | wiki/Agents-and-API-Keys.md
+Python-SDK | wiki/Python-SDK.md
+TypeScript-SDK | wiki/TypeScript-SDK.md
+MCP-and-Cursor | wiki/MCP-and-Cursor.md
+REST-API | wiki/REST-API.md
+Multi-Agent-Apps | wiki/Multi-Agent-Apps.md
+Self-Hosting | wiki/Self-Hosting.md
+Production-Deployment | wiki/Production-Deployment.md
+Troubleshooting | wiki/Troubleshooting.md
+Architecture | wiki/Architecture.md
+
