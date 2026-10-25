@@ -32,6 +32,10 @@ Response **201:**
 }
 ```
 
+A new `agent` name must be 1–255 characters of letters, numbers, dots, dashes and underscores, starting with a letter or number (the same rule as `/v1/agents/{agent_id}`). Other names get a 400 that states the rule (an empty or over-long name is a 422 from request validation). Agents stored before this rule keep accepting events. The same 400 comes from any route that takes an `agent` when an unassigned API key is first used with a name that does not exist yet, because that first use binds the key to the agent.
+
+`checksum` is a SHA-256 over tenant, agent, event type, data, parent, session, timestamp, sequence number and metadata. Check it with `GET /v1/events/{event_id}/verify` or `GET /v1/events/verify?agent=my-bot` (page with `before_seq`).
+
 ## Query events
 
 ```http
@@ -56,7 +60,7 @@ GET /v1/events/{event_id}/why?depth=10
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/v1/agents` | List agents |
+| GET | `/v1/agents` | List agents (a key not yet bound to an agent gets `[]`) |
 | POST | `/v1/agents` | Create agent + first key (dashboard JWT only) |
 | DELETE | `/v1/agents/{id}` | Delete agent + events + keys |
 | POST | `/v1/agents/{id}/test-event` | Dashboard test (JWT) |
@@ -75,7 +79,27 @@ GET /v1/events/{event_id}/why?depth=10
 | GET | `/v1/auth/api-keys/usage` | Plan key quota `{plan, limit, used, unlimited, at_limit}` |
 | DELETE | `/v1/auth/api-keys/{id}` | Revoke key |
 
-**API key creation** requires a dashboard login session (JWT), not an API key. Active keys per tenant are limited by plan (Self-Hosted 1, Pro 3, Team 10, Enterprise 50; unknown/no plan unlimited); exceeding the limit returns `409` with `{detail:{code:"api_key_limit_reached", plan, limit, used}}`. Enforcement is gated by the `API_KEY_LIMITS_ENFORCED` server flag; self-hosted deployments resolve their plan via `DEPLOYMENT_MODE=self_hosted`, not the `users.plan` column.
+**API key creation** requires a dashboard login session (JWT), not an API key. Active keys per tenant are limited by plan (Self-Hosted 1, Pro 2, Team 5; unknown/no plan unlimited); exceeding the limit returns `409` with `{detail:{code:"api_key_limit_reached", plan, limit, used}}`. Enforcement is gated by the `API_KEY_LIMITS_ENFORCED` server flag; self-hosted deployments resolve their plan via `DEPLOYMENT_MODE=self_hosted`, not the `users.plan` column.
+
+## Memory
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/v1/memory/context` | Prompt-ready context for an agent (`agent` required) |
+| GET | `/v1/memory/diff` | What changed after a session |
+| DELETE | `/v1/memory/forget` | GDPR-style delete by metadata field (agent-scoped key: own agent only; unbound key: 400; dashboard: tenant-wide). Deletes vectors first; 503 with nothing deleted if the search index is down — safe to retry. Response includes `vector_cleanup` |
+
+Scoped API keys must match the `agent` on these routes (`assert_agent_allowed`).
+
+## Analytics (per agent)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/v1/agents/{id}/report` | Date-ranged report (`from`, `to`, `granularity`) |
+| GET | `/v1/agents/{id}/suggestions` | Evidence-backed AI suggestions (`refresh=1` bypasses cache) |
+| GET | `/v1/agents/{id}/baseline` | Behavioral baseline |
+| GET | `/v1/agents/{id}/token-usage` | Token/cost aggregation |
+| GET | `/v1/agents/{id}/token-optimization` | Deterministic token-waste detectors |
 
 ## Health
 
@@ -83,6 +107,8 @@ GET /v1/events/{event_id}/why?depth=10
 GET /health
 → {"status":"ok","version":"0.1.0"}
 ```
+
+`GET /health/deep` checks Postgres, Redis, and Qdrant. Use that for real dependency status; `/health` is liveness only.
 
 ## Common status codes
 
@@ -97,7 +123,7 @@ GET /health
 
 ## Demo requests (public, no auth)
 
-Landing **Book demo** and Enterprise **Let's connect** forms.
+Landing **Book demo** form.
 
 ```http
 POST /v1/demo-requests
@@ -110,7 +136,7 @@ Content-Type: application/json
   "company_name": "Example Corp",
   "website": "https://example.com",
   "position": "Head of Platform",
-  "source": "enterprise",
+  "source": "landing",
   "botcheck": ""
 }
 ```
@@ -119,7 +145,7 @@ Content-Type: application/json
 |-------|----------|-------|
 | `first_name`, `last_name`, `email`, `company_name`, `website` | yes | Trimmed server-side |
 | `position` | no | Role/title (max 120 chars) |
-| `source` | no | Allowlist: `enterprise`, `landing`, `newsletter` — invalid → **422** |
+| `source` | no | Allowlist: `landing`, `newsletter` — invalid → **422** |
 | `botcheck` | no | Honeypot; non-empty → **400** |
 
-Response **201:** `{ "id": "<uuid>", "created_at": "<iso>" }`. Rate limit: 8 requests / hour / IP (**429**). Admin list: `GET /v1/admin/demo-requests` (JWT, founder OTP).
+Response **201:** `{ "id": "<uuid>", "created_at": "<iso>" }`. Rate limit: 8 requests / hour / IP (**429**). Listing demo requests is a managed-cloud operator action — there is no `/v1/admin` router in this OSS repo.

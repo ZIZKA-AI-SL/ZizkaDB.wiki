@@ -1,6 +1,6 @@
 # Python SDK
 
-**Package:** `zizkadb-sdk` on PyPI  
+**Package:** `zizkadb-sdk` on PyPI (**0.4.1**)  
 **Import:** `from zizkadb import ZizkaDB`
 
 ```bash
@@ -79,8 +79,18 @@ db = ZizkaDB(host="http://localhost:8000")
 
 Localhost auto-uses dev key `zizkadb_dev_local`.
 
+## LiveKit voice agents
+
+```bash
+pip install zizkadb-livekit
+```
+
+One call → one session in Activity. Guide: [docs/integrations/livekit.md](../docs/integrations/livekit.md) · example: [examples/livekit-agent/](../examples/livekit-agent/).
+
 ## Telemetry opt-out
 
 ```bash
 export ZIZKADB_TELEMETRY=false
 ```
+
+What the ping contains, and every other call ZizkaDB makes on its own: [docs/telemetry.md](https://github.com/ZIZKA-AI-SL/ZizkaDB/blob/main/docs/telemetry.md).

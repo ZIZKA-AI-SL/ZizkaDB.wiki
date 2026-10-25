@@ -5,7 +5,7 @@
 ## Fastest path — no git clone (~60 seconds)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Zizka-ai/ZizkaDB/main/scripts/quickstart-remote.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ZIZKA-AI-SL/ZizkaDB/main/scripts/quickstart-remote.sh | bash
 ```
 
 Downloads only compose + schema to `~/.zizkadb`, pulls pre-built images, runs `zizkadb demo`.
@@ -18,7 +18,7 @@ Downloads only compose + schema to `~/.zizkadb`, pulls pre-built images, runs `z
 ## Have the repo? One-command quickstart
 
 ```bash
-git clone https://github.com/Zizka-ai/ZizkaDB.git && cd ZizkaDB
+git clone https://github.com/ZIZKA-AI-SL/ZizkaDB.git && cd ZizkaDB
 bash scripts/quickstart.sh
 ```
 
@@ -33,7 +33,7 @@ Worked example: [worked/01-support-order-delay](../worked/01-support-order-delay
 
 ### Connect your own agent
 
-See **[CONNECT.md](../CONNECT.md)** — Python, TypeScript, LangChain, CrewAI, MCP, REST.
+See **[CONNECT.md](../CONNECT.md)** — Python, TypeScript, LangChain, CrewAI, **LiveKit (voice)**, MCP, REST.
 
 ### Stack only (no demo)
 
@@ -48,7 +48,7 @@ bash scripts/setup-local.sh
 1. **Taste lineage** — `bash scripts/quickstart.sh` or `zizkadb demo`
 2. **Connect your code** — [CONNECT.md](../CONNECT.md) or `zizkadb init my-agent --template basic`
 3. **Go deeper** — [examples/](../examples/), [integrations/](../integrations/)
-4. **Production** — [[Self-Hosting]], [[Production Deployment]]
+4. **Production** — [[Self-Hosting]], [[Production-Deployment]]
 
 ---
 
@@ -58,7 +58,7 @@ bash scripts/setup-local.sh
 >
 > **Local dev:** login → *Open my dashboard →* + `ZizkaDB(host="http://localhost:8000")`
 >
-> **Production VPS:** email OTP → API key in Settings → paste into SDK/MCP
+> **Production VPS:** admin token (`SELFHOST_ADMIN_TOKEN`) → API key in Settings → paste into SDK/MCP
 
 ---
 
@@ -72,10 +72,11 @@ Go to [db.zizka.ai/signup](https://db.zizka.ai/signup) → enter email → verif
 
 ### 2. Create an agent + API key
 
-1. Open [Dashboard → Agents](https://db.zizka.ai/dashboard)
-2. Enter an agent id (e.g. `support-bot`)
-3. Click **Create**
-4. **Copy the full API key** — shown once only (`zizkadb_live_...`)
+1. Open [Dashboard → Fleet](https://db.zizka.ai/dashboard/fleet) (managed cloud)
+2. Click **Create agent**, enter an id (e.g. `support-bot`)
+3. **Copy the full API key** — shown once only (`zizkadb_live_...`)
+
+Alternative: **Settings → Tenant-wide API key** if your app uses dynamic agent names per session (see [[Multi-Agent Apps]]).
 
 ### 3. Configure your environment
 
@@ -108,7 +109,7 @@ asyncio.run(main())
 
 ### 5. Verify in dashboard
 
-Open your agent on the dashboard → **Events** tab.
+Dashboard → **Activity** — select `support-bot` to see events.
 
 ---
 

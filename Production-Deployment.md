@@ -1,146 +1,107 @@
-# Production Deployment (db.zizka.ai)
+# Production deployment (self-hosted)
 
-How the managed cloud instance is deployed on EC2 **without losing user data**.
+This page covers **running your own ZizkaDB instance in production** (VPS, private cloud, on-prem). For managed hosting, use [db.zizka.ai](https://db.zizka.ai/signup) — same SDK, no Docker ops.
 
-## Golden rule
+For local dev, see [[Getting Started]] and [[Self-Hosting]].
 
-**Never run `docker compose down -v` on production.**
+---
 
-The `-v` flag deletes the Postgres volume — all signups, tenants, API keys, and events are gone permanently unless you restore from backup.
+## Before you go live
 
-| Task | Command |
-|------|---------|
-| **Production deploy** | `bash infra/deploy-production.sh` |
-| **Backup only** | `bash infra/backup-postgres.sh` |
-| **Qdrant backup** | `bash infra/backup-qdrant.sh` |
-| **Local fresh install** | `bash scripts/reset-local-db.sh` (laptop only) |
-
-## Safe production deploy (EC2)
+Run the config validator after editing `infra/.env`:
 
 ```bash
-cd ~/agentdb   # or your clone path
-bash infra/deploy-production.sh
+bash scripts/validate-selfhost-config.sh --production
 ```
 
-This script:
+Minimum checklist:
 
-1. Backs up Postgres to `infra/backups/zizkadb_<timestamp>.sql.gz`
-2. Runs `git pull`
-3. Rebuilds API with `docker compose up -d --build` — **no volume wipe**
-4. Restarts API and deploys dashboard
-5. Prints user count before/after and **fails** if count drops to zero
+| Setting | Why |
+|---------|-----|
+| `ENV=production` | Disables dev API keys (`zizkadb_dev_local`) |
+| `DEV_API_KEY` = unique random value | The API refuses to boot with an empty/default key in production; it is never accepted as auth there |
+| `SELFHOST_ADMIN_TOKEN` | Dashboard sign-in for your server (long random value). Without it, dashboard login is disabled |
+| `JWT_SECRET` | Generate with `openssl rand -hex 32` — not the default |
+| `DEPLOYMENT_MODE=self_hosted` | Resolves self-host plan entitlements (1 API key cap when enforced) |
+| `NEXT_PUBLIC_DEPLOYMENT_MODE=self_hosted` | Dashboard serves only sign-in + dashboard, no website/signup (default in the Docker image and `deploy-selfhost.sh`) |
+| TLS in front of API + dashboard | nginx or your load balancer |
 
-Non-interactive:
+See [[Self-Hosting]] for the full Docker Compose flow and `bash infra/deploy-selfhost.sh`.
+
+---
+
+## Deploy / upgrade
+
+On the server (from a git clone):
 
 ```bash
-ZIZKA_DEPLOY_CONFIRM=yes bash infra/deploy-production.sh
-```
-
-## Daily backups (cron on EC2)
-
-```bash
-crontab -e
-```
-
-Add:
-
-```cron
-0 3 * * * cd /home/ubuntu/agentdb && bash infra/backup-postgres.sh >> /var/log/zizkadb-backup.log 2>&1
-```
-
-Backups are kept for 14 days (`BACKUP_KEEP_DAYS` to override).
-
-## Restore from backup
-
-```bash
-cd ~/agentdb
-# Pick latest backup
-ls -lt infra/backups/
-
-gunzip -c infra/backups/zizkadb_YYYYMMDDTHHMMSSZ.sql.gz | \
-  docker compose -f infra/docker-compose.yml exec -T postgres \
-  psql -U zizkadb -d zizkadb
-```
-
-For a full restore into an empty database, stop API first, restore, then restart.
-
-## Pull latest (manual — prefer deploy-production.sh)
-
-```bash
-cd ~/agentdb
-bash infra/backup-postgres.sh
 git pull origin main
+bash infra/backup-postgres.sh    # always before upgrade
 docker compose -f infra/docker-compose.yml up -d --build
-docker compose -f infra/docker-compose.yml restart api
-bash infra/deploy-dashboard.sh
+bash scripts/smoke-test.sh
 ```
 
-## API (Python / FastAPI)
+**Never** run `docker compose down -v` on a server with real data — it wipes Postgres volumes.
 
-Schema changes apply on API startup via `core/db/connection.py` (idempotent `ALTER` / `CREATE IF NOT EXISTS`). **Do not** rely on re-running `schema.sql` — that only runs on a brand-new empty Postgres volume.
+---
 
-Verify:
+## Backups
 
 ```bash
-curl -s https://db.zizka.ai/health
-# {"status":"ok","version":"0.1.0"}
+bash infra/backup-postgres.sh   # → infra/backups/zizkadb_<timestamp>.sql.gz
+bash infra/backup-qdrant.sh     # vector index snapshot
 ```
 
-## Dashboard (Next.js)
+Retention defaults to 14 days (`BACKUP_KEEP_DAYS`). Schedule both via cron before deploys.
 
-```bash
-cd ~/agentdb
-bash infra/deploy-dashboard.sh
-```
+### Restore Postgres (disaster recovery)
 
-Dashboard runs on port **3001** behind nginx at `db.zizka.ai`.
+1. Stop the API (avoid writes during restore):
 
-## Common deploy mistakes
+   ```bash
+   docker compose -f infra/docker-compose.yml stop api dashboard
+   ```
 
-| Mistake | What happens | Fix |
-|---------|--------------|-----|
-| `docker compose down -v` on EC2 | **All users deleted** | Restore backup; use `deploy-production.sh` |
-| `npm run build` from repo root | Build fails | `cd dashboard` first |
-| API not restarted after pull | New routes missing | `docker compose restart api` |
-| Schema fix + volume wipe | Data loss | Use migrations + backup, not `-v` |
+2. Restore from the latest `.sql.gz`:
 
-## Environment (production)
+   ```bash
+   gunzip -c infra/backups/zizkadb_YYYYMMDDTHHMMSSZ.sql.gz | \
+     docker compose -f infra/docker-compose.yml exec -T postgres \
+     psql -U zizkadb -d zizkadb
+   ```
 
-- `ENV=production` in `infra/.env`
-- `DATABASE_URL` — Postgres
-- `REDIS_URL`, `QDRANT_URL`
-- `JWT_SECRET`, `JWT_REFRESH_SECRET`
-- `TRIAL_DAYS` — trial length (default 30)
-- `API_KEY_LIMITS_ENFORCED` — enable Pro/Team API key caps (default false)
-- `NEXT_PUBLIC_API_URL=https://db.zizka.ai` for dashboard build
-- **Do not set** `DEV_API_KEY` in production
+   For a **full replace**, drop and recreate the database first (destructive — only on empty/failed installs).
 
-## Verify after deploy
+3. Restart the stack:
 
-1. `curl https://db.zizka.ai/health` → ok
-2. Check user count in deploy script output (should not drop)
-3. Login to dashboard
-4. Create agent → Test agent → event appears
+   ```bash
+   docker compose -f infra/docker-compose.yml up -d
+   bash scripts/smoke-test.sh
+   ```
 
-## Qdrant backup and restore
+4. Re-index Qdrant if needed — events remain in Postgres `events.embedding`; Qdrant can be rebuilt from Postgres in a future maintenance script. After restore, verify search and `why()` against Postgres-backed routes first.
 
-**Backup:**
+---
 
-```bash
-bash infra/backup-qdrant.sh
-```
+## Health checks
 
-- **Docker:** creates a collection snapshot via Qdrant API → `infra/backups/qdrant_docker_<timestamp>.snapshot`
-- **Native:** tar archive of `.local/qdrant/storage/` → `infra/backups/qdrant_native_<timestamp>.tar.gz`
+| Endpoint | Expected |
+|----------|----------|
+| `GET /health` | `{"status":"ok",...}` |
+| `GET /health/deep` | Postgres, Redis, Qdrant status |
 
-**Restore (native):**
+Use these for load balancer probes and post-deploy smoke tests.
 
-```bash
-bash scripts/stop-native-stack.sh
-rm -rf .local/qdrant/storage
-mkdir -p .local/qdrant/storage
-tar -xzf infra/backups/qdrant_native_<timestamp>.tar.gz -C .local/qdrant
-bash scripts/restart-native-stack.sh
-```
+---
 
-**Restore (Docker):** use Qdrant snapshot upload API or restore the `qdrant_data` volume from backup per [Qdrant docs](https://qdrant.tech/documentation/database/snapshots/).
+## Managed cloud (db.zizka.ai)
+
+The public managed service runs the same open-source runtime from this repository. Operator runbooks (EC2, nginx, PM2 dashboard) are maintained separately — OSS users only need the self-host steps above.
+
+---
+
+## Related
+
+- [[Self-Hosting]] — first install, embeddings, suggestions API key
+- [[Troubleshooting]] — auth, empty dashboard, search
+- [SECURITY.md](https://github.com/ZIZKA-AI-SL/ZizkaDB/blob/main/SECURITY.md) — vulnerability reporting
